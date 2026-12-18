@@ -7,6 +7,7 @@ export function notFoundHandler(request, _response, next) {
 export function errorHandler(error, _request, response, _next) {
   const isDuplicate = error.code === 11000;
   const isMongooseValidation = error.name === "ValidationError";
+  const isMalformedJson = error.type === "entity.parse.failed";
   const parserStatus = [400, 413].includes(error.status) ? error.status : undefined;
   let statusCode = 500;
   let code = "INTERNAL_ERROR";
@@ -20,12 +21,19 @@ export function errorHandler(error, _request, response, _next) {
   } else if (isMongooseValidation) {
     statusCode = 400;
     code = "VALIDATION_ERROR";
+  } else if (isMalformedJson) {
+    statusCode = 400;
+    code = "VALIDATION_ERROR";
   } else if (parserStatus) {
     statusCode = parserStatus;
     code = parserStatus === 413 ? "PAYLOAD_TOO_LARGE" : "VALIDATION_ERROR";
   }
 
-  const message = statusCode === 500 ? "An unexpected error occurred" : error.message;
+  const message = statusCode === 500
+    ? "An unexpected error occurred"
+    : isMalformedJson
+      ? "Request body must contain valid JSON"
+      : error.message;
 
   response.status(statusCode).json({ error: { code, message } });
 }

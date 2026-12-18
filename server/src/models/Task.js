@@ -46,6 +46,7 @@ const taskSchema = new mongoose.Schema(
 );
 
 taskSchema.index({ project: 1, status: 1 });
+taskSchema.index({ project: 1, updatedAt: -1 });
 taskSchema.index({ project: 1, dueDate: 1 });
 taskSchema.index({ assignee: 1, status: 1 });
 

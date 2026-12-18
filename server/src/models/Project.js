@@ -52,7 +52,7 @@ const projectSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-projectSchema.index({ "members.user": 1 });
-projectSchema.index({ owner: 1, status: 1 });
+projectSchema.index({ "members.user": 1, status: 1, updatedAt: -1 });
+projectSchema.index({ owner: 1, status: 1, updatedAt: -1 });
 
 export const Project = mongoose.model("Project", projectSchema);

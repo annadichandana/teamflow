@@ -150,4 +150,44 @@ describe("ProjectBoardPage", () => {
     expect(await screen.findByRole("heading", { name: "Create task" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Task title" }).disabled).toBe(false);
   });
+
+  it("edits project details through the API", async () => {
+    const project = {
+      id: "0123456789abcdef01234567",
+      name: "Launch",
+      description: "Initial plan",
+      status: "active",
+      dueDate: null,
+      owner: { id: "user-1", name: "Alex", email: "alex@example.com" },
+      members: [],
+    };
+    apiRequest.mockImplementation((path, options) => {
+      if (path === `/projects/${project.id}` && options?.method === "PATCH") {
+        return Promise.resolve({ data: { ...project, ...options.body } });
+      }
+      if (path === `/projects/${project.id}`) return Promise.resolve({ data: project });
+      if (path === `/projects/${project.id}/tasks?limit=100`) return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unexpected API request: ${path}`));
+    });
+
+    render(
+      <ProjectBoardPage
+        boardMode={false}
+        onBack={jest.fn()}
+        onOpenBoard={jest.fn()}
+        projectId={project.id}
+        user={{ id: "user-1", name: "Alex", email: "alex@example.com" }}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Launch plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("heading", { name: "Launch plan" })).toBeTruthy();
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(`/projects/${project.id}`, {
+      method: "PATCH",
+      body: expect.objectContaining({ name: "Launch plan" }),
+    }));
+  });
 });

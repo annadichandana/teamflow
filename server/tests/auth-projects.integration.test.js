@@ -437,6 +437,12 @@ describe("authentication and project access", () => {
     expect(registered.response.body.data.email).toBe("owner@example.com");
     expect(registered.response.body.data).not.toHaveProperty("passwordHash");
     expect(mockUsers[0].passwordHash).not.toBe("correct-horse-battery");
+    const issuedCookies = registered.response.headers["set-cookie"];
+    const authCookie = issuedCookies.find((value) => value.startsWith("teamflow_token="));
+    expect(authCookie).toMatch(/HttpOnly/i);
+    expect(authCookie).toMatch(/SameSite=Lax/i);
+    expect(authCookie).toMatch(/Path=\//i);
+    expect(issuedCookies.find((value) => value.startsWith("teamflow_csrf="))).not.toMatch(/HttpOnly/i);
     expect((await agent.get("/api/v1/auth/me")).status).toBe(200);
     expect(
       (
@@ -454,6 +460,15 @@ describe("authentication and project access", () => {
       .send({ email: "owner@example.com", password: "incorrect-password" });
     expect(failedLogin.status).toBe(401);
     expect(failedLogin.body.error.code).toBe("INVALID_CREDENTIALS");
+    expect((await request(app).get("/api/v1/auth/me").set("Cookie", "teamflow_token=invalid.token.value")).status).toBe(401);
+
+    const badCsrf = await agent
+      .patch("/api/v1/users/me")
+      .set("Origin", allowedOrigin)
+      .set("x-csrf-token", "incorrect-token")
+      .send({ name: "Should not update" });
+    expect(badCsrf.status).toBe(403);
+    expect(badCsrf.body.error.code).toBe("CSRF_INVALID");
 
     const loginAgent = request.agent(app);
     const successfulLogin = await loginAgent
@@ -616,6 +631,8 @@ describe("authentication and project access", () => {
     const ownerSession = await register(owner, "Owner", "owner@example.com");
     const member = request.agent(app);
     const memberSession = await register(member, "Member", "member@example.com");
+    const bystander = request.agent(app);
+    const bystanderSession = await register(bystander, "Bystander", "bystander@example.com");
     const outsider = request.agent(app);
     const outsiderSession = await register(outsider, "Outsider", "outsider@example.com");
 
@@ -630,6 +647,11 @@ describe("authentication and project access", () => {
       .set("Origin", allowedOrigin)
       .set("x-csrf-token", ownerSession.csrf)
       .send({ email: "member@example.com" });
+    await owner
+      .post(`/api/v1/projects/${projectId}/members`)
+      .set("Origin", allowedOrigin)
+      .set("x-csrf-token", ownerSession.csrf)
+      .send({ email: "bystander@example.com" });
 
     const created = await owner
       .post(`/api/v1/projects/${projectId}/tasks`)
@@ -660,6 +682,12 @@ describe("authentication and project access", () => {
     expect(outsiderAssignment.status).toBe(400);
 
     expect((await outsider.get(`/api/v1/tasks/${taskId}`)).status).toBe(404);
+    const forbiddenEdit = await bystander
+      .patch(`/api/v1/tasks/${taskId}/status`)
+      .set("Origin", allowedOrigin)
+      .set("x-csrf-token", bystanderSession.csrf)
+      .send({ status: "done" });
+    expect(forbiddenEdit.status).toBe(403);
     const statusChange = await member
       .patch(`/api/v1/tasks/${taskId}/status`)
       .set("Origin", allowedOrigin)
